@@ -1,0 +1,50 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless URL shortener
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Timeout: 5
+    MemorySize: 128
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+
+  LinksTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      PrimaryKey:
+        Name: code
+        Type: String
+
+  ShortenerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: app.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref LinksTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref LinksTable
+      Events:
+        Create:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: /links, Method: POST}
+        Redirect:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: '/{code}', Method: GET}
+        Stats:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: '/links/{code}', Method: GET}
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
